@@ -1,0 +1,58 @@
+name: jellydrop
+description: "JellyDrop — Korean-inspired 3D glossy jelly music player sticker generator (transparent 4:3 RGBA PNG)."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  # State management
+  provider: ^6.1.5+1
+  # iTunes Search API
+  http: ^1.6.0
+  # Manual album cover / AI screenshot picking
+  image_picker: ^1.2.4
+  # Copy transparent PNG to the system clipboard (Instagram Story paste)
+  super_clipboard: ^0.9.1
+  # Save PNG to the device gallery
+  gal: ^3.0.1
+  # Native share sheet
+  share_plus: ^12.0.2
+  # Temp file for share sheet
+  path_provider: ^2.1.6
+  # Custom Color A / Color B pickers
+  flutter_colorpicker: ^1.1.0
+  # Direct browser file download on Flutter Web (PNG / SVG)
+  web: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true
+
+  # Real-time SDF jelly shader, compiled by impellerc at build time.
+  shaders:
+    - shaders/jelly_blob.frag
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/app_icon.png"
+  adaptive_icon_background: "#050507"
+  adaptive_icon_foreground: "assets/icon/app_icon.png"
+  remove_alpha_ios: true
+  web:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    background_color: "#050507"
+    theme_color: "#050507"
