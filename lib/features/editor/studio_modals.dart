@@ -98,9 +98,10 @@ Future<void> showSavedDesignsModal(BuildContext context) {
   );
 }
 
-/// Download format picker modal (Ultra HD PNG 2400x1800 & standalone SVG).
+/// Download format picker modal (1080p MP4 Video, Ultra HD PNG & lightweight SVG).
 Future<void> showDownloadFormatModal(
   BuildContext context, {
+  required VoidCallback onDownloadMp4,
   required VoidCallback onDownloadPng,
   required VoidCallback onDownloadSvg,
   required VoidCallback onCopySticker,
@@ -115,10 +116,20 @@ Future<void> showDownloadFormatModal(
         mainAxisSize: MainAxisSize.min,
         children: [
           _FormatOptionCard(
-            icon: Icons.high_quality_rounded,
-            title: 'PNG İndir (En Yüksek Kalite)',
-            subtitle: '2400×1800 Ultra HD • Gerçek 32-bit şeffaf RGBA',
+            icon: Icons.videocam_rounded,
+            title: 'MP4 Video İndir (1080×1920 Full HD)',
+            subtitle: 'Akan Aa sözleri + canlı 3D jöle • 12 Mbps Story/Reels',
             primary: true,
+            onTap: () {
+              Navigator.of(ctx).pop();
+              onDownloadMp4();
+            },
+          ),
+          const SizedBox(height: 10),
+          _FormatOptionCard(
+            icon: Icons.high_quality_rounded,
+            title: 'PNG İndir (2000×1500 Şeffaf)',
+            subtitle: 'Gerçek 32-bit şeffaf RGBA • Galeriye kaydedilir',
             onTap: () {
               Navigator.of(ctx).pop();
               onDownloadPng();
@@ -127,8 +138,8 @@ Future<void> showDownloadFormatModal(
           const SizedBox(height: 10),
           _FormatOptionCard(
             icon: Icons.polyline_rounded,
-            title: 'SVG İndir (Vektör)',
-            subtitle: '4:3 şeffaf SVG • Figma / Illustrator / Web uyumlu',
+            title: 'SVG İndir (Hafif Vektör)',
+            subtitle: '~5 KB saf vektör • Downloads/JellyDrop klasörüne iner',
             onTap: () {
               Navigator.of(ctx).pop();
               onDownloadSvg();
@@ -221,12 +232,14 @@ class _FormatOptionCard extends StatelessWidget {
   }
 }
 
-/// Direct social share sheet: Instagram Story (interactive sticker + song ready),
-/// WhatsApp (Status/Chat), OS Share Sheet, and Clipboard Sticker Copy.
+/// Direct social share sheet: Full HD MP4 Video for Instagram Story / WhatsApp,
+/// plus transparent PNG Sticker & OS Share Sheet.
 Future<void> showShareModal(
   BuildContext context, {
   required String songLabel,
+  required VoidCallback onInstagramVideo,
   required VoidCallback onInstagramStory,
+  required VoidCallback onWhatsAppVideo,
   required VoidCallback onWhatsApp,
   required VoidCallback onSystemShare,
   required VoidCallback onCopySticker,
@@ -241,10 +254,21 @@ Future<void> showShareModal(
         mainAxisSize: MainAxisSize.min,
         children: [
           _FormatOptionCard(
-            icon: Icons.auto_awesome_rounded,
-            title: 'Instagram Hikaye',
-            subtitle: 'Sticker olarak direkt aç • Müzik için “$songLabel” kopyalanır',
+            icon: Icons.videocam_rounded,
+            title: 'Instagram Hikaye — Akan Sözlü Video',
+            subtitle: '1080×1920 Full HD MP4 • Müzik için “$songLabel” kopyalanır',
             primary: true,
+            trailingIcon: Icons.chevron_right_rounded,
+            onTap: () {
+              Navigator.of(ctx).pop();
+              onInstagramVideo();
+            },
+          ),
+          const SizedBox(height: 10),
+          _FormatOptionCard(
+            icon: Icons.auto_awesome_rounded,
+            title: 'Instagram Hikaye — Şeffaf Sticker (PNG)',
+            subtitle: 'Sabit şeffaf jöle sticker olarak aç',
             trailingIcon: Icons.chevron_right_rounded,
             onTap: () {
               Navigator.of(ctx).pop();
@@ -254,15 +278,23 @@ Future<void> showShareModal(
           const SizedBox(height: 10),
           _FormatOptionCard(
             icon: Icons.chat_bubble_outline_rounded,
-            title: 'WhatsApp (Durum / Sohbet)',
-            subtitle: 'Şeffaf PNG sticker ile direkt WhatsApp’ı aç',
+            title: 'WhatsApp — Akan Sözlü Video (MP4)',
+            subtitle: '1080p MP4 ile direkt WhatsApp Durum/Sohbet aç',
             trailingIcon: Icons.chevron_right_rounded,
+            onTap: () {
+              Navigator.of(ctx).pop();
+              onWhatsAppVideo();
+            },
+          ),
+          const SizedBox(height: 10),
+          _SecondaryModalButton(
+            label: 'WhatsApp — Şeffaf PNG Sticker',
             onTap: () {
               Navigator.of(ctx).pop();
               onWhatsApp();
             },
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           _SecondaryModalButton(
             label: 'Diğer Uygulamalar (Sistem Paylaşım Menüsü)',
             onTap: () {

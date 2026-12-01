@@ -40,6 +40,59 @@ class StickerActionsService {
     return file;
   }
 
+  /// Shares a rendered MP4 video directly to Instagram Stories / Reels (Android native).
+  Future<ActionOutcome> shareVideoToInstagram(
+    String filePath, {
+    required String title,
+    required String artist,
+  }) async {
+    final songQuery = '${title.trim()} ${artist.trim()}'.trim();
+    if (songQuery.isNotEmpty) {
+      await Clipboard.setData(ClipboardData(text: songQuery));
+    }
+    if (!kIsWeb && Platform.isAndroid) {
+      try {
+        final ok = await _shareChannel.invokeMethod<bool>('shareInstagramStory', {
+          'path': filePath,
+          'mimeType': 'video/mp4',
+          'caption': songQuery,
+        });
+        if (ok == true) {
+          return ActionOutcome.ok(
+            'Instagram Hikaye video ile açıldı! Müzik için “$songQuery” kopyalandı 🎵',
+          );
+        }
+      } catch (e) {
+        return ActionOutcome.fail('Instagram açılamadı: $e');
+      }
+    }
+    return const ActionOutcome.fail('Video paylaşımı Android cihazlarda desteklenir.');
+  }
+
+  /// Shares a rendered MP4 video directly to WhatsApp Status / Chat (Android native).
+  Future<ActionOutcome> shareVideoToWhatsApp(
+    String filePath, {
+    required String title,
+    required String artist,
+  }) async {
+    final caption = '${title.trim()} — ${artist.trim()}'.trim();
+    if (!kIsWeb && Platform.isAndroid) {
+      try {
+        final ok = await _shareChannel.invokeMethod<bool>('shareWhatsApp', {
+          'path': filePath,
+          'mimeType': 'video/mp4',
+          'caption': caption,
+        });
+        if (ok == true) {
+          return const ActionOutcome.ok('WhatsApp video paylaşımı açıldı ✓');
+        }
+      } catch (e) {
+        return ActionOutcome.fail('WhatsApp açılamadı: $e');
+      }
+    }
+    return const ActionOutcome.fail('Video paylaşımı Android cihazlarda desteklenir.');
+  }
+
   /// Opens Instagram Stories directly with the transparent PNG placed as an
   /// interactive sticker (Android native `ADD_TO_STORY` with `ACTION_SEND` fallback).
   Future<ActionOutcome> shareToInstagramStory(

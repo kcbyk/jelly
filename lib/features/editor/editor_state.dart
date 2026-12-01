@@ -559,6 +559,13 @@ class EditorState extends ChangeNotifier {
     _invalidateExport();
   }
 
+  /// Used by [VideoExportService] to step lyrics & elapsed time per video frame.
+  void setExportFrameState({required int flowOffset, required Duration elapsed}) {
+    _flowOffset = flowOffset;
+    _elapsed = elapsed > _total ? _total : elapsed;
+    notifyListeners();
+  }
+
   void selectLyricLine(int index) {
     if (_lyricLines.isEmpty) return;
     _selectedLyricIndex = index.clamp(0, _lyricLines.length - 1);

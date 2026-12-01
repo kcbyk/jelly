@@ -10,6 +10,7 @@ import '../../core/utils.dart';
 import '../../services/export_service.dart';
 import '../../services/lyrics_service.dart';
 import '../../services/sticker_actions_service.dart';
+import '../../services/video_export_service.dart';
 import '../../widgets/checkerboard.dart';
 import '../../widgets/glass_widgets.dart';
 import '../../widgets/jelly_stage.dart';
@@ -30,6 +31,7 @@ class StudioScreen extends StatefulWidget {
 class _StudioScreenState extends State<StudioScreen> {
   final GlobalKey _boundaryKey = GlobalKey(debugLabel: 'studio-export-boundary');
   final _actions = const StickerActionsService();
+  final _videoExport = const VideoExportService();
 
   late final EditorState _editor = context.read<EditorState>();
   late final TextEditingController _songCtrl = TextEditingController(text: _editor.title);
@@ -39,6 +41,7 @@ class _StudioScreenState extends State<StudioScreen> {
 
   Timer? _inputHistoryTimer;
   bool _exportBusy = false;
+  double? _videoProgress;
 
   // 3D gesture tracking
   double _startRotX = 0;
@@ -95,6 +98,55 @@ class _StudioScreenState extends State<StudioScreen> {
     }
   }
 
+  Future<void> _exportVideoAndRun({
+    required bool saveToGallery,
+    Future<ActionOutcome> Function(ExportedVideo video)? afterExport,
+  }) async {
+    if (_exportBusy) return;
+    _editor.closeTool();
+    setState(() {
+      _exportBusy = true;
+      _videoProgress = 0.0;
+    });
+    try {
+      final art = _editor.art.provider;
+      if (art != null) {
+        try {
+          await precacheImage(art, context);
+        } catch (_) {}
+      }
+      final video = await _videoExport.exportFullHdMp4(
+        boundaryKey: _boundaryKey,
+        editor: _editor,
+        saveToGallery: saveToGallery,
+        onProgress: (p) {
+          if (mounted) setState(() => _videoProgress = p);
+        },
+      );
+      if (!mounted) return;
+      if (afterExport != null) {
+        final outcome = await afterExport(video);
+        if (mounted) showJellyToast(context, outcome.message, success: outcome.success);
+      } else {
+        showJellyToast(
+          context,
+          'Full HD MP4 kaydedildi ✓ (${video.galleryPath ?? 'Movies/JellyDrop'})',
+        );
+      }
+    } on VideoExportException catch (e) {
+      if (mounted) showJellyToast(context, e.message, success: false);
+    } catch (e) {
+      if (mounted) showJellyToast(context, 'Video hatası: $e', success: false);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _exportBusy = false;
+          _videoProgress = null;
+        });
+      }
+    }
+  }
+
   @override
   void dispose() {
     _inputHistoryTimer?.cancel();
@@ -145,6 +197,7 @@ class _StudioScreenState extends State<StudioScreen> {
                         },
                         onDownload: () => showDownloadFormatModal(
                           context,
+                          onDownloadMp4: () => _exportVideoAndRun(saveToGallery: true),
                           onDownloadPng: () => _exportAndRun(
                             (st) => _actions.saveToGallery(st.pngBytes, slug: s.title),
                             ultraHd: true,
@@ -181,10 +234,18 @@ class _StudioScreenState extends State<StudioScreen> {
                           },
                           onCopySticker: () => _exportAndRun((st) => _actions.copyToClipboard(st.pngBytes)),
                         ),
-                        // Direct Instagram Story / WhatsApp / OS Share Sheet
+                        // Direct Instagram Story / WhatsApp (Video MP4 or PNG Sticker) / OS Share Sheet
                         onShare: () => showShareModal(
                           context,
                           songLabel: '${s.title} - ${s.artist}',
+                          onInstagramVideo: () => _exportVideoAndRun(
+                            saveToGallery: false,
+                            afterExport: (v) => _actions.shareVideoToInstagram(
+                              v.filePath,
+                              title: s.title,
+                              artist: s.artist,
+                            ),
+                          ),
                           onInstagramStory: () => _exportAndRun(
                             (st) => _actions.shareToInstagramStory(
                               st.pngBytes,
@@ -192,6 +253,14 @@ class _StudioScreenState extends State<StudioScreen> {
                               artist: s.artist,
                             ),
                             ultraHd: true,
+                          ),
+                          onWhatsAppVideo: () => _exportVideoAndRun(
+                            saveToGallery: false,
+                            afterExport: (v) => _actions.shareVideoToWhatsApp(
+                              v.filePath,
+                              title: s.title,
+                              artist: s.artist,
+                            ),
                           ),
                           onWhatsApp: () => _exportAndRun(
                             (st) => _actions.shareToWhatsApp(
@@ -383,6 +452,38 @@ class _StudioScreenState extends State<StudioScreen> {
                       state: s,
                       onClose: s.closeTool,
                     ),
+                  ),
+                ),
+              ),
+            ),
+
+          // 5. Live Full HD MP4 Export Progress Banner
+          if (_videoProgress != null)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Container(
+                  margin: const EdgeInsets.only(top: 66),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xF5141416),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: AppColors.borderStrong),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Full HD MP4 hazırlanıyor… %${(_videoProgress! * 100).round()}',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                    ],
                   ),
                 ),
               ),
