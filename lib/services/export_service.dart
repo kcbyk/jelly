@@ -74,9 +74,9 @@ class ExportService {
       throw const ExportException('Sticker alanı bulunamadı.');
     }
 
-    if (ro.debugNeedsPaint) {
-      await WidgetsBinding.instance.endOfFrame;
-    }
+    // Note: never access `ro.debugNeedsPaint` — it throws LateInitializationError
+    // in release builds because its `assert()` initializer is stripped!
+    await WidgetsBinding.instance.endOfFrame;
 
     final logical = ro.size;
     if (logical.width <= 0 || logical.height <= 0) {
