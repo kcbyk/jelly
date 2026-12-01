@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/constants.dart';
 import '../core/utils.dart';
+import '../features/editor/editor_state.dart';
 
 /// Pixel-sharp music player UI laid out at a fixed logical size
 /// ([CanvasSpec.overlayWidth] x [CanvasSpec.overlayHeight]) so it scales
@@ -23,6 +24,10 @@ class MusicPlayerOverlay extends StatelessWidget {
     this.titleColor,
     this.artistColor,
     this.heartColor,
+    this.showLyrics = false,
+    this.activeLyric = '',
+    this.nextLyric = '',
+    this.lyricFont = LyricFontStyle.modern,
     this.onTogglePlay,
     this.onToggleLike,
     this.onPrev,
@@ -44,6 +49,10 @@ class MusicPlayerOverlay extends StatelessWidget {
   final Color? titleColor;
   final Color? artistColor;
   final Color? heartColor;
+  final bool showLyrics;
+  final String activeLyric;
+  final String nextLyric;
+  final LyricFontStyle lyricFont;
   final VoidCallback? onTogglePlay;
   final VoidCallback? onToggleLike;
   final VoidCallback? onPrev;
@@ -138,7 +147,19 @@ class MusicPlayerOverlay extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 9),
+            if (showLyrics && activeLyric.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              _InstagramLyricsStrip(
+                currentLine: activeLyric,
+                nextLine: nextLyric,
+                font: lyricFont,
+                color: titleColor ?? ink.primary,
+                secondaryColor: artistColor ?? ink.secondary,
+                shadows: ink.shadows,
+              ),
+              const SizedBox(height: 3),
+            ] else
+              const SizedBox(height: 9),
             _ProgressBar(progress: progress, ink: ink, onSeek: onSeek),
             const SizedBox(height: 1),
             Row(
@@ -164,6 +185,112 @@ class MusicPlayerOverlay extends StatelessWidget {
                 _CtrlIcon(icon: Icons.skip_next_rounded, size: 22, ink: ink, onTap: onNext),
               ],
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InstagramLyricsStrip extends StatelessWidget {
+  const _InstagramLyricsStrip({
+    required this.currentLine,
+    required this.nextLine,
+    required this.font,
+    required this.color,
+    required this.secondaryColor,
+    required this.shadows,
+  });
+
+  final String currentLine;
+  final String nextLine;
+  final LyricFontStyle font;
+  final Color color;
+  final Color secondaryColor;
+  final List<Shadow> shadows;
+
+  TextStyle _lyricStyle(bool primary) {
+    final c = primary ? color : secondaryColor.withValues(alpha: 0.55);
+    return switch (font) {
+      LyricFontStyle.modern => TextStyle(
+          fontSize: primary ? 10.5 : 8.5,
+          fontWeight: primary ? FontWeight.w800 : FontWeight.w500,
+          color: c,
+          height: 1.15,
+          letterSpacing: -0.1,
+          shadows: shadows,
+        ),
+      LyricFontStyle.classic => TextStyle(
+          fontFamily: 'serif',
+          fontSize: primary ? 11.0 : 8.5,
+          fontWeight: primary ? FontWeight.w700 : FontWeight.w400,
+          fontStyle: FontStyle.italic,
+          color: c,
+          height: 1.15,
+          shadows: shadows,
+        ),
+      LyricFontStyle.typewriter => TextStyle(
+          fontFamily: 'monospace',
+          fontSize: primary ? 9.5 : 8.0,
+          fontWeight: primary ? FontWeight.w700 : FontWeight.w400,
+          color: c,
+          height: 1.15,
+          letterSpacing: 0.2,
+          shadows: shadows,
+        ),
+      LyricFontStyle.neon => TextStyle(
+          fontSize: primary ? 10.8 : 8.5,
+          fontWeight: primary ? FontWeight.w700 : FontWeight.w500,
+          fontStyle: FontStyle.italic,
+          color: c,
+          height: 1.15,
+          shadows: primary
+              ? [
+                  Shadow(color: color.withValues(alpha: 0.85), blurRadius: 10),
+                  ...shadows,
+                ]
+              : shadows,
+        ),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: 25,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 360),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.35),
+              end: Offset.zero,
+            ).animate(anim),
+            child: child,
+          ),
+        ),
+        child: Column(
+          key: ValueKey('$currentLine|${font.name}'),
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              currentLine,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _lyricStyle(true),
+            ),
+            if (nextLine.isNotEmpty)
+              Text(
+                nextLine,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _lyricStyle(false),
+              ),
           ],
         ),
       ),

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants.dart';
 import '../../services/export_service.dart';
 import '../../services/itunes_service.dart';
+import '../../services/lyrics_service.dart';
 
 /// Album cover source.
 sealed class AlbumArt {
@@ -37,7 +38,9 @@ class MemoryAlbumArt extends AlbumArt {
 
 enum StudioBgMode { black, checker, gradient }
 
-enum StudioTool { color, gloss, drops, shape, bg }
+enum StudioTool { color, lyrics, gloss, drops, shape, bg }
+
+enum LyricFontStyle { modern, classic, typewriter, neon }
 
 /// Immutable snapshot for Undo/Redo and Saved Designs.
 @immutable
@@ -222,6 +225,21 @@ class EditorState extends ChangeNotifier {
   bool _showHeader = false;
   Timer? _ticker;
 
+  // --------------------------------------------------------------- lyrics ---
+  bool _showLyrics = false;
+  bool _lyricsFlowing = true;
+  LyricFontStyle _lyricFont = LyricFontStyle.modern;
+  List<LyricLine> _lyricLines = const [
+    LyricLine(text: 'Geceler uzun ama yıldızlar yakın'),
+    LyricLine(text: 'Bu dünya dönüyor biz durdukça'),
+    LyricLine(text: 'Sesini duyarım her rüzgarda'),
+    LyricLine(text: 'Kalbimde saklı en güzel nakarat'),
+  ];
+  int _selectedLyricIndex = 0;
+  int _flowOffset = 0;
+  bool _lyricsLoading = false;
+  Timer? _lyricFlowTimer;
+
   String get title => _title;
   String get artist => _artist;
   AlbumArt get art => _art;
@@ -230,6 +248,29 @@ class EditorState extends ChangeNotifier {
   bool get isPlaying => _isPlaying;
   bool get isLiked => _isLiked;
   bool get showHeader => _showHeader;
+  bool get showLyrics => _showLyrics;
+  bool get lyricsFlowing => _lyricsFlowing;
+  LyricFontStyle get lyricFont => _lyricFont;
+  List<LyricLine> get lyricLines => _lyricLines;
+  int get selectedLyricIndex => _selectedLyricIndex;
+  bool get lyricsLoading => _lyricsLoading;
+
+  /// Active lyric line currently shown (starts at the user's selected section
+  /// and flows smoothly through the next 3 lines when flowing is enabled).
+  int get activeLyricIndex {
+    if (_lyricLines.isEmpty) return 0;
+    final base = _selectedLyricIndex.clamp(0, _lyricLines.length - 1);
+    if (!_lyricsFlowing) return base;
+    return (base + _flowOffset) % _lyricLines.length;
+  }
+
+  String get activeLyricText =>
+      _lyricLines.isEmpty ? '' : _lyricLines[activeLyricIndex].text;
+
+  String get nextLyricText {
+    if (_lyricLines.length < 2) return '';
+    return _lyricLines[(activeLyricIndex + 1) % _lyricLines.length].text;
+  }
   double get progress =>
       _total.inMilliseconds == 0 ? 0 : (_elapsed.inMilliseconds / _total.inMilliseconds).clamp(0.0, 1.0);
 
@@ -380,6 +421,9 @@ class EditorState extends ChangeNotifier {
     _rotY = 0;
     _zoom = 1.0;
     _activeTool = null;
+    _showLyrics = false;
+    _flowOffset = 0;
+    _lyricFlowTimer?.cancel();
 
     pushHistory();
     _invalidateExport();
@@ -480,6 +524,77 @@ class EditorState extends ChangeNotifier {
   void setShowHeader(bool v) {
     _showHeader = v;
     _invalidateExport();
+  }
+
+  // --------------------------------------------------------------- lyrics ---
+
+  void _syncLyricFlowTimer() {
+    _lyricFlowTimer?.cancel();
+    if (_showLyrics && _lyricsFlowing && _lyricLines.length > 1) {
+      _lyricFlowTimer = Timer.periodic(const Duration(milliseconds: 2400), (_) {
+        // Loop smoothly within a 4-line window starting at the user's selected section
+        final window = math.min(4, _lyricLines.length);
+        _flowOffset = (_flowOffset + 1) % window;
+        notifyListeners();
+      });
+    }
+  }
+
+  void setShowLyrics(bool v) {
+    _showLyrics = v;
+    _flowOffset = 0;
+    _syncLyricFlowTimer();
+    _invalidateExport();
+  }
+
+  void setLyricsFlowing(bool v) {
+    _lyricsFlowing = v;
+    _flowOffset = 0;
+    _syncLyricFlowTimer();
+    notifyListeners();
+  }
+
+  void setLyricFont(LyricFontStyle style) {
+    _lyricFont = style;
+    _invalidateExport();
+  }
+
+  void selectLyricLine(int index) {
+    if (_lyricLines.isEmpty) return;
+    _selectedLyricIndex = index.clamp(0, _lyricLines.length - 1);
+    _flowOffset = 0;
+    _showLyrics = true;
+    _syncLyricFlowTimer();
+    _invalidateExport();
+  }
+
+  void setManualLyrics(String rawText) {
+    final parsed = LyricsService.parsePlain(rawText);
+    _lyricLines = parsed;
+    _selectedLyricIndex = 0;
+    _flowOffset = 0;
+    if (parsed.isNotEmpty) _showLyrics = true;
+    _syncLyricFlowTimer();
+    _invalidateExport();
+  }
+
+  Future<bool> fetchLyricsForCurrentTrack(LyricsService service) async {
+    _lyricsLoading = true;
+    notifyListeners();
+    try {
+      final fetched = await service.fetchLyrics(_title, _artist);
+      if (fetched.isEmpty) return false;
+      _lyricLines = fetched;
+      _selectedLyricIndex = 0;
+      _flowOffset = 0;
+      _showLyrics = true;
+      _syncLyricFlowTimer();
+      _invalidateExport();
+      return true;
+    } finally {
+      _lyricsLoading = false;
+      notifyListeners();
+    }
   }
 
   void applyPreset(int index) {
@@ -793,6 +908,7 @@ class EditorState extends ChangeNotifier {
   @override
   void dispose() {
     _ticker?.cancel();
+    _lyricFlowTimer?.cancel();
     super.dispose();
   }
 }

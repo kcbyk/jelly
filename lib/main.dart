@@ -12,6 +12,7 @@ import 'features/editor/song_search_controller.dart';
 import 'features/editor/studio_screen.dart';
 import 'services/ai_jelly_service.dart';
 import 'services/itunes_service.dart';
+import 'services/lyrics_service.dart';
 import 'shaders/jelly_shader_loader.dart';
 
 Future<void> main() async {
@@ -37,6 +38,7 @@ class JellyDropApp extends StatelessWidget {
       providers: [
         Provider<ui.FragmentProgram>.value(value: program),
         Provider<ITunesService>(create: (_) => ITunesService(), dispose: (_, s) => s.dispose()),
+        Provider<LyricsService>(create: (_) => LyricsService(), dispose: (_, s) => s.dispose()),
         Provider<AiJellyService>(create: (_) => AiJellyService.fromEnvironment()),
         ChangeNotifierProvider<EditorState>(create: (_) => EditorState()),
         ChangeNotifierProvider<SongSearchController>(

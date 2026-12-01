@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../core/utils.dart';
 import '../../services/export_service.dart';
+import '../../services/lyrics_service.dart';
 import '../../services/sticker_actions_service.dart';
 import '../../widgets/checkerboard.dart';
 import '../../widgets/glass_widgets.dart';
@@ -609,35 +610,42 @@ class _ToolDock extends StatelessWidget {
             selected: activeTool == StudioTool.color,
             onTap: () => onSelectTool(StudioTool.color),
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 4),
           _DockCircleBtn(
             icon: Icons.music_note_rounded,
             label: 'Şarkı',
             selected: false,
             onTap: onOpenSongSearch,
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 4),
+          _DockCircleBtn(
+            customTextIcon: 'Aa',
+            label: 'Sözler',
+            selected: activeTool == StudioTool.lyrics,
+            onTap: () => onSelectTool(StudioTool.lyrics),
+          ),
+          const SizedBox(width: 4),
           _DockCircleBtn(
             icon: Icons.auto_awesome_outlined,
             label: 'Parlaklık',
             selected: activeTool == StudioTool.gloss,
             onTap: () => onSelectTool(StudioTool.gloss),
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 4),
           _DockCircleBtn(
             icon: Icons.water_drop_outlined,
             label: 'Damla',
             selected: activeTool == StudioTool.drops,
             onTap: () => onSelectTool(StudioTool.drops),
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 4),
           _DockCircleBtn(
             icon: Icons.interests_outlined,
             label: 'Şekil',
             selected: activeTool == StudioTool.shape,
             onTap: () => onSelectTool(StudioTool.shape),
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 4),
           _DockCircleBtn(
             icon: Icons.image_outlined,
             label: 'Arka Plan',
@@ -652,13 +660,15 @@ class _ToolDock extends StatelessWidget {
 
 class _DockCircleBtn extends StatelessWidget {
   const _DockCircleBtn({
-    required this.icon,
+    this.icon,
+    this.customTextIcon,
     required this.label,
     required this.selected,
     required this.onTap,
   });
 
-  final IconData icon;
+  final IconData? icon;
+  final String? customTextIcon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -685,7 +695,18 @@ class _DockCircleBtn extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(icon, size: 19, color: selected ? Colors.white : const Color(0xE0FFFFFF)),
+                  if (customTextIcon != null)
+                    Text(
+                      customTextIcon!,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        height: 1.05,
+                        color: selected ? Colors.white : const Color(0xE0FFFFFF),
+                      ),
+                    )
+                  else
+                    Icon(icon, size: 17, color: selected ? Colors.white : const Color(0xE0FFFFFF)),
                   const SizedBox(height: 2),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -693,7 +714,7 @@ class _DockCircleBtn extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w500),
+                      style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w500),
                     ),
                   ),
                 ],
@@ -719,6 +740,7 @@ class _FloatingToolDrawer extends StatelessWidget {
 
   String get _title => switch (tool) {
         StudioTool.color => 'Renk',
+        StudioTool.lyrics => 'Sözler (Aa)',
         StudioTool.gloss => 'Parlaklık',
         StudioTool.drops => 'Damla',
         StudioTool.shape => 'Şekil',
@@ -897,6 +919,7 @@ class _FloatingToolDrawer extends StatelessWidget {
             ),
           ),
         ),
+      StudioTool.lyrics => _LyricsDrawerBody(state: state),
       StudioTool.gloss => Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1367,6 +1390,232 @@ class _ShapePresetChip extends StatelessWidget {
             color: active ? Colors.white : AppColors.textSecondary,
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _LyricsDrawerBody extends StatefulWidget {
+  const _LyricsDrawerBody({required this.state});
+  final EditorState state;
+
+  @override
+  State<_LyricsDrawerBody> createState() => _LyricsDrawerBodyState();
+}
+
+class _LyricsDrawerBodyState extends State<_LyricsDrawerBody> {
+  bool _manualEdit = false;
+  late final TextEditingController _manualCtrl = TextEditingController(
+    text: widget.state.lyricLines.map((e) => e.text).join('\n'),
+  );
+
+  @override
+  void dispose() {
+    _manualCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _fetch() async {
+    final service = context.read<LyricsService>();
+    final ok = await widget.state.fetchLyricsForCurrentTrack(service);
+    if (!mounted) return;
+    if (ok) {
+      _manualCtrl.text = widget.state.lyricLines.map((e) => e.text).join('\n');
+      showJellyToast(context, 'Şarkı sözleri yüklendi — istediğin satıra dokun 🎵');
+    } else {
+      showJellyToast(context, 'Söz bulunamadı — “Kendin Yaz” ile ekleyebilirsin', success: false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 330),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Toggle row: Show Lyrics + Auto Flow
+          Row(
+            children: [
+              const Text('Göster', style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+              const SizedBox(width: 4),
+              Transform.scale(
+                scale: 0.85,
+                child: Switch(value: s.showLyrics, onChanged: s.setShowLyrics),
+              ),
+              const SizedBox(width: 8),
+              const Text('Akış', style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+              const SizedBox(width: 4),
+              Transform.scale(
+                scale: 0.85,
+                child: Switch(value: s.lyricsFlowing, onChanged: s.setLyricsFlowing),
+              ),
+              const Spacer(),
+              InkWell(
+                onTap: s.lyricsLoading ? null : _fetch,
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE4E4E7),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    s.lyricsLoading ? 'Aranıyor...' : 'Sözleri Getir',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF09090B),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // Instagram Aa Font style selector + Manual toggle
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _ShapePresetChip(
+                  label: 'Aa Modern',
+                  active: s.lyricFont == LyricFontStyle.modern,
+                  onTap: () => s.setLyricFont(LyricFontStyle.modern),
+                ),
+                const SizedBox(width: 6),
+                _ShapePresetChip(
+                  label: 'Aa Klasik',
+                  active: s.lyricFont == LyricFontStyle.classic,
+                  onTap: () => s.setLyricFont(LyricFontStyle.classic),
+                ),
+                const SizedBox(width: 6),
+                _ShapePresetChip(
+                  label: 'Aa Daktilo',
+                  active: s.lyricFont == LyricFontStyle.typewriter,
+                  onTap: () => s.setLyricFont(LyricFontStyle.typewriter),
+                ),
+                const SizedBox(width: 6),
+                _ShapePresetChip(
+                  label: 'Aa Neon',
+                  active: s.lyricFont == LyricFontStyle.neon,
+                  onTap: () => s.setLyricFont(LyricFontStyle.neon),
+                ),
+                const SizedBox(width: 6),
+                _ShapePresetChip(
+                  label: _manualEdit ? 'Liste' : 'Kendin Yaz',
+                  active: _manualEdit,
+                  onTap: () => setState(() => _manualEdit = !_manualEdit),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (_manualEdit)
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: _manualCtrl,
+                  maxLines: 4,
+                  style: const TextStyle(fontSize: 13, color: AppColors.textPrimary),
+                  decoration: InputDecoration(
+                    hintText: 'Her satıra bir söz yaz...',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: AppColors.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: AppColors.borderStrong),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () {
+                      s.setManualLyrics(_manualCtrl.text);
+                      setState(() => _manualEdit = false);
+                      showJellyToast(context, 'Sözler eklendi ✓');
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFE4E4E7),
+                      foregroundColor: const Color(0xFF09090B),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: const Text('Sözleri Uygula', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ],
+            )
+          else
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Akacak başlangıç satırını seç (4 satırlık bölüm döner):',
+                    style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                  ),
+                  const SizedBox(height: 6),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 165),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: s.lyricLines.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 4),
+                      itemBuilder: (_, i) {
+                        final line = s.lyricLines[i];
+                        final isSelected = i == s.selectedLyricIndex;
+                        final isActive = s.showLyrics && i == s.activeLyricIndex;
+                        return InkWell(
+                          onTap: () => s.selectLyricLine(i),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? const Color(0x24FFFFFF)
+                                  : (isActive ? const Color(0x12FFFFFF) : const Color(0xFF101012)),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isSelected ? const Color(0x66FFFFFF) : const Color(0x12FFFFFF),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    line.text,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                      color: isSelected ? Colors.white : AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                                if (isSelected)
+                                  const Text('Başlangıç',
+                                      style: TextStyle(fontSize: 10.5, color: Color(0xFFA1A1AA))),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
