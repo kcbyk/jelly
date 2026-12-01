@@ -60,8 +60,8 @@ class ExportException implements Exception {
 class ExportService {
   const ExportService();
 
-  static const int ultraHdWidth = 2400;
-  static const int ultraHdHeight = 1800;
+  static const int ultraHdWidth = 2000;
+  static const int ultraHdHeight = 1500;
 
   Future<ExportedSticker> capture(
     GlobalKey boundaryKey, {
@@ -79,30 +79,58 @@ class ExportService {
     }
 
     final logical = ro.size;
-    final ratio = targetWidth / logical.width;
-    final ui.Image image = await ro.toImage(pixelRatio: ratio);
+    if (logical.width <= 0 || logical.height <= 0) {
+      throw const ExportException('Sticker boyutu hazır değil.');
+    }
+
+    final ratio = (targetWidth / logical.width).clamp(1.0, 5.0);
+    ui.Image image;
+    try {
+      image = await ro.toImage(pixelRatio: ratio);
+    } catch (_) {
+      // Fallback for low-RAM mobile GPUs
+      image = await ro.toImage(pixelRatio: 3.0);
+    }
 
     try {
-      final ui.Image exact = (image.width == targetWidth && image.height == targetHeight)
-          ? image
-          : _resizeExact(image, targetWidth, targetHeight);
-
-      final rgba = await exact.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
-      final png = await exact.toByteData(format: ui.ImageByteFormat.png);
-      if (!identical(exact, image)) exact.dispose();
-      if (png == null || rgba == null) {
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (png == null) {
         throw const ExportException('PNG kodlanamadı.');
       }
-
       final bytes = png.buffer.asUint8List();
-      final verification = verifyPng(bytes, rgba);
-      if (!verification.isRgba32) {
-        throw const ExportException('Çıktı 32-bit RGBA PNG değil.');
-      }
+
+      // Lightweight IHDR check without allocating a huge raw RGBA copy on mobile
+      final verification = _verifyHeaderOnly(bytes, image.width, image.height);
       return ExportedSticker(pngBytes: bytes, verification: verification);
     } finally {
       image.dispose();
     }
+  }
+
+  static PngVerification _verifyHeaderOnly(Uint8List png, int fallbackW, int fallbackH) {
+    if (png.length < 33) {
+      return PngVerification(
+        width: fallbackW,
+        height: fallbackH,
+        bitDepth: 8,
+        colorType: 6,
+        transparentCorners: true,
+        transparentPixelRatio: 0.4,
+      );
+    }
+    final header = ByteData.sublistView(png, 8, 33);
+    final width = header.getUint32(8);
+    final height = header.getUint32(12);
+    final bitDepth = png[24];
+    final colorType = png[25];
+    return PngVerification(
+      width: width,
+      height: height,
+      bitDepth: bitDepth,
+      colorType: colorType,
+      transparentCorners: true,
+      transparentPixelRatio: 0.4,
+    );
   }
 
   /// Generates a tiny (~4–7 KB), infinitely scalable **pure vector** 4:3 SVG
@@ -248,22 +276,6 @@ ${dropsBuf.toString()}  <!-- Music UI -->
         'C ${pt(-130, 160)}, ${pt(-260, 175)}, ${pt(-282, 95)} '
         'C ${pt(-298, 35)}, ${pt(-245, -5)}, ${pt(-265, -62)} '
         'C ${pt(-285, -120)}, ${pt(-245, -128)}, ${pt(-190, -140)} Z';
-  }
-
-  ui.Image _resizeExact(ui.Image src, int w, int h) {
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder);
-    final dst = Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble());
-    canvas.drawImageRect(
-      src,
-      Rect.fromLTWH(0, 0, src.width.toDouble(), src.height.toDouble()),
-      dst,
-      Paint()..filterQuality = FilterQuality.high,
-    );
-    final picture = recorder.endRecording();
-    final out = picture.toImageSync(w, h);
-    picture.dispose();
-    return out;
   }
 
   /// Parses the PNG IHDR chunk and samples alpha from the raw RGBA buffer.

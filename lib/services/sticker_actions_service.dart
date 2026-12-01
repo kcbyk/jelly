@@ -24,10 +24,24 @@ class StickerActionsService {
   static const _album = 'JellyDrop';
   static const _shareChannel = MethodChannel('com.jellydrop/share');
 
+  String _baseName([String? slug]) {
+    final clean = (slug ?? '')
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final prefix = clean.isEmpty ? 'jellydrop' : 'jellydrop_$clean';
+    return '${prefix}_${DateTime.now().millisecondsSinceEpoch}';
+  }
+
+  Future<File> _writeCacheFile(Uint8List bytes, String fileName) async {
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}${Platform.pathSeparator}$fileName');
+    await file.writeAsBytes(bytes, flush: true);
+    return file;
+  }
+
   /// Opens Instagram Stories directly with the transparent PNG placed as an
-  /// interactive sticker (Android native `ADD_TO_STORY`), and copies the song
-  /// name (`title - artist`) to clipboard so the user can pick the song in
-  /// Instagram's Music sticker in 1 tap. Falls back to OS Share Sheet if needed.
+  /// interactive sticker (Android native `ADD_TO_STORY` with `ACTION_SEND` fallback).
   Future<ActionOutcome> shareToInstagramStory(
     Uint8List png, {
     required String title,
@@ -40,21 +54,18 @@ class StickerActionsService {
     }
     if (!kIsWeb && Platform.isAndroid) {
       try {
-        final dir = await getTemporaryDirectory();
-        final file = File('${dir.path}${Platform.pathSeparator}${_baseName(title)}.png');
-        await file.writeAsBytes(png, flush: true);
+        final file = await _writeCacheFile(png, '${_baseName(title)}.png');
         final launched = await _shareChannel.invokeMethod<bool>('shareInstagramStory', {
           'path': file.path,
-          'topColor': '#09090B',
-          'bottomColor': '#18181B',
+          'caption': songQuery,
         });
         if (launched == true) {
           return ActionOutcome.ok(
-            'Instagram Hikaye açıldı! Müzik kısmına “$songQuery” yapıştırabilirsin 🎵',
+            'Instagram açıldı! Müzik için “$songQuery” panoya kopyalandı 🎵',
           );
         }
-      } catch (_) {
-        // Fall through to standard OS share sheet
+      } catch (e) {
+        return ActionOutcome.fail('Instagram açılamadı: $e');
       }
     }
     return share(png, slug: title, text: songQuery, origin: origin);
@@ -70,9 +81,7 @@ class StickerActionsService {
     final caption = '${title.trim()} — ${artist.trim()}'.trim();
     if (!kIsWeb && Platform.isAndroid) {
       try {
-        final dir = await getTemporaryDirectory();
-        final file = File('${dir.path}${Platform.pathSeparator}${_baseName(title)}.png');
-        await file.writeAsBytes(png, flush: true);
+        final file = await _writeCacheFile(png, '${_baseName(title)}.png');
         final launched = await _shareChannel.invokeMethod<bool>('shareWhatsApp', {
           'path': file.path,
           'caption': caption,
@@ -80,20 +89,11 @@ class StickerActionsService {
         if (launched == true) {
           return const ActionOutcome.ok('WhatsApp açıldı — Durum veya sohbette paylaşabilirsin ✓');
         }
-      } catch (_) {
-        // Fall through to standard OS share sheet
+      } catch (e) {
+        return ActionOutcome.fail('WhatsApp açılamadı: $e');
       }
     }
     return share(png, slug: title, text: caption, origin: origin);
-  }
-
-  String _baseName([String? slug]) {
-    final clean = (slug ?? '')
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
-        .replaceAll(RegExp(r'^_+|_+$'), '');
-    final prefix = clean.isEmpty ? 'jellydrop' : 'jellydrop_$clean';
-    return '${prefix}_${DateTime.now().millisecondsSinceEpoch}';
   }
 
   /// Copies the PNG (with alpha) to the system clipboard so it can be pasted
@@ -115,7 +115,7 @@ class StickerActionsService {
     }
   }
 
-  /// Saves/downloads high-res transparent PNG directly to the device.
+  /// Saves/downloads high-res transparent PNG directly to the device gallery.
   Future<ActionOutcome> saveToGallery(Uint8List png, {String? slug}) async {
     final name = _baseName(slug);
     if (kIsWeb) {
@@ -123,6 +123,17 @@ class StickerActionsService {
       return ok
           ? const ActionOutcome.ok('En yüksek kalitede PNG indirildi ✓')
           : const ActionOutcome.fail('Tarayıcı indirmesi başlatılamadı.');
+    }
+    if (Platform.isAndroid) {
+      try {
+        final savedPath = await _shareChannel.invokeMethod<String>('savePngToGallery', {
+          'bytes': png,
+          'fileName': '$name.png',
+        });
+        return ActionOutcome.ok('PNG kaydedildi ✓ ($savedPath)');
+      } catch (e) {
+        return ActionOutcome.fail('PNG kaydedilemedi: $e');
+      }
     }
     try {
       await Gal.putImageBytes(png, album: _album, name: name);
@@ -137,7 +148,7 @@ class StickerActionsService {
     }
   }
 
-  /// Downloads/saves standalone SVG directly to the device.
+  /// Downloads/saves standalone pure-vector SVG directly to the device Downloads folder.
   Future<ActionOutcome> saveSvg(Uint8List svgBytes, {String? slug, Rect? origin}) async {
     final fileName = '${_baseName(slug)}.svg';
     if (kIsWeb) {
@@ -146,10 +157,19 @@ class StickerActionsService {
           ? const ActionOutcome.ok('SVG dosyası indirildi ✓')
           : const ActionOutcome.fail('SVG indirilemedi.');
     }
+    if (Platform.isAndroid) {
+      try {
+        final savedPath = await _shareChannel.invokeMethod<String>('saveSvgToDownloads', {
+          'bytes': svgBytes,
+          'fileName': fileName,
+        });
+        return ActionOutcome.ok('SVG cihaza kaydedildi ✓ ($savedPath)');
+      } catch (e) {
+        return ActionOutcome.fail('SVG kaydedilemedi: $e');
+      }
+    }
     try {
-      // Save into the device's Downloads / Documents directory on Android/iOS,
-      // and open the native share/save sheet so the user can place it anywhere.
-      final dir = (await getDownloadsDirectory()) ?? await getApplicationDocumentsDirectory();
+      final dir = await getApplicationDocumentsDirectory();
       final file = File('${dir.path}${Platform.pathSeparator}$fileName');
       await file.writeAsBytes(svgBytes, flush: true);
       await SharePlus.instance.share(
@@ -173,20 +193,34 @@ class StickerActionsService {
     Rect? origin,
   }) async {
     final fileName = '${_baseName(slug)}.png';
+    final caption = (text != null && text.isNotEmpty) ? text : 'JellyDrop 🫧';
+    if (!kIsWeb && Platform.isAndroid) {
+      try {
+        final file = await _writeCacheFile(png, fileName);
+        final ok = await _shareChannel.invokeMethod<bool>('shareSystem', {
+          'path': file.path,
+          'mimeType': 'image/png',
+          'caption': caption,
+        });
+        return ok == true
+            ? const ActionOutcome.ok('Paylaşım menüsü açıldı ✓')
+            : const ActionOutcome.fail('Paylaşım menüsü açılamadı.');
+      } catch (e) {
+        return ActionOutcome.fail('Paylaşılamadı: $e');
+      }
+    }
     try {
       final XFile xFile;
       if (kIsWeb) {
         xFile = XFile.fromData(png, mimeType: 'image/png', name: fileName);
       } else {
-        final dir = await getTemporaryDirectory();
-        final file = File('${dir.path}${Platform.pathSeparator}$fileName');
-        await file.writeAsBytes(png, flush: true);
+        final file = await _writeCacheFile(png, fileName);
         xFile = XFile(file.path, mimeType: 'image/png', name: fileName);
       }
       final result = await SharePlus.instance.share(
         ShareParams(
           files: [xFile],
-          text: (text != null && text.isNotEmpty) ? text : 'JellyDrop 🫧',
+          text: caption,
           sharePositionOrigin: origin,
         ),
       );
